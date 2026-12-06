@@ -3,13 +3,13 @@
 # submodule is not used, QEMU comes from ./qemu.
 [submodule "qemu"]
 	path = qemu
-	url = https://github.com/YahiaAngelo/qemu-vphone.git
+	url = https://github.com/atomsprout/qemu-vphone.git
 	branch = vphone-kvm
 [submodule "reims-vgpu"]
 	path = reims-vgpu
-	url = https://github.com/YahiaAngelo/reims-vgpu.git
+	url = https://github.com/atomsprout/reims-vgpu.git
 	branch = vphone-kvm-up
 [submodule "metal2vulkan"]
 	path = metal2vulkan
-	url = https://github.com/YahiaAngelo/metal2vulkan.git
+	url = https://github.com/atomsprout/metal2vulkan.git
 	branch = vphone-kvm-up2

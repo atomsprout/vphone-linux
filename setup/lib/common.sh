@@ -16,7 +16,7 @@ VSETUP_CACHE=${VSETUP_CACHE:-$HOME/.cache/vphone}              # firmware and GP
 VSETUP_DATA=${VSETUP_DATA:-$VSETUP_ROOT/data}
 VPHONE_CLI_VERSION=${VPHONE_CLI_VERSION:-2.17.1}
 VPHONE_CLI_PUBLIC=${VPHONE_CLI_PUBLIC:-2.17.1}                 # public guest resources
-VPHONE_CLI_REPO=${VPHONE_CLI_REPO:-https://github.com/Lakr233/vphone-cli.git}
+VPHONE_CLI_REPO=${VPHONE_CLI_REPO:-https://github.com/atomsprout/vphone-cli.git}
 VPHONE_CLI_REF=${VPHONE_CLI_REF:-$VPHONE_CLI_VERSION}           # source tag, branch or commit
 VPHONE_LINUX_BRANCH=${VPHONE_LINUX_BRANCH:-development}        # the branch the sources clone checks out
 

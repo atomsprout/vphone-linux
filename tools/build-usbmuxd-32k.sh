@@ -14,7 +14,7 @@ OUT=$PWD/.build/usbmuxd-32k
 SRC=$OUT/src
 COMMIT=3ded00c9985a5108cfc7591a309f9a23d57a8cba
 mkdir -p "$OUT"
-[ -d "$SRC/.git" ] || git clone -q https://github.com/libimobiledevice/usbmuxd "$SRC"
+[ -d "$SRC/.git" ] || git clone -q https://github.com/atomsprout/usbmuxd "$SRC"
 git -C "$SRC" checkout -q -f "$COMMIT"
 sed -i 's/#define USB_MTU (3 \* 16384)/#define USB_MTU (2 * 16384)/' "$SRC/src/usb.h"
 grep -q '#define USB_MTU (2 \* 16384)' "$SRC/src/usb.h"

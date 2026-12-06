@@ -236,7 +236,7 @@ build_apfs() {
   local dir="$VSETUP_SRC/.build/linux-apfs-rw"
   if [ ! -e "$dir/.git" ]; then
     log " Fetching linux-apfs-rw"
-    git clone https://github.com/linux-apfs/linux-apfs-rw.git "$dir"
+    git clone https://github.com/atomsprout/linux-apfs-rw.git "$dir"
   fi
   if [ "$(git -C "$dir" rev-parse HEAD)" != "$APFS_RW_COMMIT" ] || git -C "$dir" diff --quiet; then
     git -C "$dir" checkout -q -f "$APFS_RW_COMMIT"
@@ -246,8 +246,8 @@ build_apfs() {
     make -C "$dir" clean
   fi
   log " Building linux-apfs-rw for kernel $(uname -r)"
-  if is_wsl && [ ! -e "/lib/modules/$(uname -r)/build" ]; then
-    # WSL: no headers package for Microsoft's kernel; build against its source tree
+  if is_wsl && [ ! -e "/lib/modules/$(uname -r)/build/Makefile" ]; then
+    # WSL: no headers package for Microsoft's kernel; build against its source tree (newer WSL mounts a build directory holding only include/, which cannot build a module either)
     make -C "$dir" CC="${WSL_KERNEL_CC:-gcc-13}" KERNEL_DIR="$("$VSETUP_SRC/tools/wsl-kernel-tree.sh")"
   else
     make -C "$dir"
