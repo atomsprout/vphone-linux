@@ -419,24 +419,36 @@ usb_helpers() {
   fi
 }
 
-do_restore() {
-  usb_helpers
-  dry "$T/dfu-stop.sh" "$VM"     # a QEMU left by an earlier, failed attempt
+# One restore from a blank disk. Its failures are returned, not fatal: do_restore tries again.
+restore_once() {
+  dry "$T/dfu-stop.sh" "$VM" || return 1    # a QEMU left by an earlier, failed attempt
   # An earlier attempt that failed part way left an APFS container on Disk.img (this restore's
   # newfs_apfs then fails: "Resource busy"), firmware in nvram.bin and keys in SEPStorage: restore
   # onto blank ones, as make-bundle.py made them. Nothing on them is kept until this step is done.
   local f size
   [ "$DRY" = 1 ] || for f in Disk.img nvram.bin SEPStorage; do
     size=$(stat -c %s "$VM/$f")
-    truncate -s 0 "$VM/$f" && truncate -s "$size" "$VM/$f"
+    truncate -s 0 "$VM/$f" && truncate -s "$size" "$VM/$f" || return 1
   done
-  dry "$T/dfu-up.sh" "$VM" "$VM/.runs-dfu"
+  dry "$T/dfu-up.sh" "$VM" "$VM/.runs-dfu" || return 1
   dry "$VC" recovery-probe --ecid "$ECID" --timeout 180 || { "$T/dfu-diagnose.sh" "$VM/.runs-dfu"; return 1; }
   # restore-wait.sh: the tool can wait forever for the device to come back after a finished
   # restore (issue #19); the log is $VM/.runs-dfu/restore.log.
   dry env VPHONE_RESTORE_TIMEOUT_SCALE=10 SHOW=1 "$T/restore-wait.sh" "$VM/.runs-dfu/restore.log" \
-    "$VC" restore -l "$VSETUP_DEVICES" "$NAME" --ecid "$ECID" -v
+    "$VC" restore -l "$VSETUP_DEVICES" "$NAME" --ecid "$ECID" -v || return 1
   dry "$T/dfu-stop.sh" "$VM"     # this VM's QEMU only, matched by its Disk.img
+}
+# The transfer over the emulated USB can break off part way on a busy host ("Unable to send data
+# to ASR"). Every attempt starts from blank files, so repeating it is safe.
+do_restore() {
+  usb_helpers
+  local attempt
+  for attempt in 1 2 3; do
+    if restore_once; then return 0; fi
+    warn "restore attempt $attempt of 3 failed"
+  done
+  "$T/dfu-stop.sh" "$VM" || true
+  die "the restore failed three times; see $VM/.runs-dfu/restore.log"
 }
 
 # In the SSH ramdisk: mount xART, and where an earlier install renamed the gigalocker to AA.gl,
