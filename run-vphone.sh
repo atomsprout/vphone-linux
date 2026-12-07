@@ -24,6 +24,10 @@ set -euo pipefail
 VM=${1:?usage: run-vphone.sh <vm-dir> [qemu args...]}
 shift
 QEMU=${QEMU:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/qemu/build/qemu-system-aarch64}   # this checkout's
+# Packed QEMU data must win over the build machine's configured prefix.
+qemu_data=()
+root=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+[ ! -f "$root/PREBUILT" ] || qemu_data=(-L "$root/qemu/pc-bios")
 SMP=${SMP:-8}
 MEM=${MEM:-8G}
 
@@ -236,6 +240,6 @@ if [ -z "${VPHONE_CPUS+x}" ] && [ -r /sys/devices/cpu_core/cpus ]; then
   VPHONE_CPUS=$(cat /sys/devices/cpu_core/cpus)
 fi
 if [ -n "${VPHONE_CPUS:-}" ]; then
-  exec taskset -c "$VPHONE_CPUS" "$QEMU" -M "$machine" "${args[@]}" "$@"
+  exec taskset -c "$VPHONE_CPUS" "$QEMU" "${qemu_data[@]}" -M "$machine" "${args[@]}" "$@"
 fi
-exec "$QEMU" -M "$machine" "${args[@]}" "$@"
+exec "$QEMU" "${qemu_data[@]}" -M "$machine" "${args[@]}" "$@"

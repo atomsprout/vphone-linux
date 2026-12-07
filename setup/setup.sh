@@ -31,6 +31,9 @@ while [ $# -gt 0 ]; do
   esac; shift
 done
 
+VSETUP_PREBUILT=0
+[ ! -f "$VSETUP_SRC/PREBUILT" ] || VSETUP_PREBUILT=1
+
 do_phase() { [ "$VSETUP_PHASE" = "$1" ] || [ "$VSETUP_PHASE" = all ]; }
 
 # ---------------------------------------------------------------- 1. deps ---
@@ -65,6 +68,10 @@ arch_install_lzfse() {
 
 pkg_feeds() {
   local family; family=$(distro_family)
+  if [ "$VSETUP_PREBUILT" = 1 ]; then
+    [ "$(os_release ID):$(os_release VERSION_ID):$(uname -m)" = ubuntu:26.04:x86_64 ] ||
+      die "prebuilt tools require Ubuntu 26.04 x86_64"
+  fi
   log " Installing system packages for $family ($(detect_distro))"
   case $family in
     fedora)
@@ -72,14 +79,24 @@ pkg_feeds() {
     debian)
       sudo apt-get update
       local extra=() missing=() p
-      for p in "${DEBIAN_PKGS[@]}"; do [ -n "$(apt-cache madison "$p" 2>/dev/null)" ] || missing+=("$p"); done
+      local pkgs=("${DEBIAN_PKGS[@]}")
+      if [ "$VSETUP_PREBUILT" = 1 ]; then
+        pkgs=("${DEBIAN_RUNTIME_PKGS[@]}")
+        # The packer's ldd report supplies providers for optional linked backends.
+        if [ -f "$VSETUP_SRC/ldd-packages.txt" ]; then
+          while read -r p _; do pkgs+=("${p%:}"); done < "$VSETUP_SRC/ldd-packages.txt"
+        fi
+      fi
+      for p in "${pkgs[@]}"; do [ -n "$(apt-cache madison "$p" 2>/dev/null)" ] || missing+=("$p"); done
       [ ${#missing[@]} = 0 ] || die "this release has no ${missing[*]}: vphone-cli's restore code links
      libimobiledevice 1.4, libimobiledevice-glue and libtatsu. Use Debian 13+ or Ubuntu 25.04+."
       # Debian packages usbip; Ubuntu ships it in linux-tools (linked below).
       if [ -n "$(apt-cache madison usbip 2>/dev/null)" ]; then extra+=(usbip); else extra+=(linux-tools-generic); fi
       # WSL: tools/wsl-kernel-tree.sh builds Microsoft's kernel source instead of headers.
-      if is_wsl; then extra+=(gcc-13 cpio dwarves); else extra+=(linux-headers-generic); fi
-      sudo apt-get install -y "${DEBIAN_PKGS[@]}" "${extra[@]}"
+      if [ "$VSETUP_PREBUILT" = 0 ]; then
+        if is_wsl; then extra+=(gcc-13 cpio dwarves); else extra+=(linux-headers-generic); fi
+      fi
+      sudo apt-get install -y "${pkgs[@]}" "${extra[@]}"
       # Ubuntu's /usr/bin/usbip only runs linux-tools for the running kernel, which is never
       # installed on WSL or a custom kernel: link the newest one instead.
       usbip version >/dev/null 2>&1 || {
@@ -129,6 +146,7 @@ do_phase deps && {
     confirm "Install the system packages with sudo? ($(detect_distro))" && pkg_feeds
   fi
 
+  if [ "$VSETUP_PREBUILT" = 0 ]; then
   # rustup (reims-vgpu) — its own pins come from rust-toolchain.toml
   # shellcheck disable=SC1091  # rustup's env file, outside this checkout
   if ! have cargo && [ -r "$HOME/.cargo/env" ]; then . "$HOME/.cargo/env"; fi
@@ -157,6 +175,7 @@ do_phase deps && {
   # installed with swiftly and called by its full path (setup/lib/swift.sh). On Arch it
   # uses swiftly's ubi9 build plus ncurses links inside the toolchain.
   ensure_swift
+  fi
   if confirm "Set the vhost_vsock and vm.max_map_count host settings with sudo (only those missing)?"; then
     host_settings
   fi
@@ -189,7 +208,7 @@ do_phase deps && {
 # ------------------------------------------------------------- 2. sources ---
 # The setup lives IN the checkout it builds (VSETUP_SRC defaults to it); a
 # --src DIR still points the build at a second checkout.
-do_phase sources && {
+do_phase sources && [ "$VSETUP_PREBUILT" = 0 ] && {
   if [ ! -e "$VSETUP_SRC/.git" ]; then
     log " Cloning vphone-linux ($VPHONE_LINUX_BRANCH) into $VSETUP_SRC"
     mkdir -p "$(dirname "$VSETUP_SRC")"
@@ -231,9 +250,10 @@ build_usbmuxd() { "$VSETUP_SRC/tools/build-usbmuxd-32k.sh"; }
 # linux-apfs-rw with the iOS 27 volume features accepted (patches/linux-apfs-rw-ios27.patch):
 # fw patch's seal patcher mounts the restore ramdisk with it, and the SSH ramdisk injector too.
 # Built for the running kernel; rebuilt when the kernel changed.
-APFS_RW_COMMIT=03187127cd2e62cf78321cdb942eb3a7b17981f9
+# shellcheck disable=SC1091
+source "$VSETUP_ROOT/lib/apfs.sh"
 build_apfs() {
-  local dir="$VSETUP_SRC/.build/linux-apfs-rw"
+  local dir=${1:-$VSETUP_SRC/.build/linux-apfs-rw}
   if [ ! -e "$dir/.git" ]; then
     log " Fetching linux-apfs-rw"
     git clone https://github.com/atomsprout/linux-apfs-rw.git "$dir"
@@ -256,10 +276,26 @@ build_apfs() {
 
 # An lzfse built with Arch's default LTO cannot be linked by Swift: rebuild it first
 # (needs sudo), so `./setup.sh build` alone is enough after pulling this fix.
-if do_phase build && [ "$(distro_family)" = arch ] && lzfse_has_lto; then
+if do_phase build && [ "$VSETUP_PREBUILT" = 0 ] && [ "$(distro_family)" = arch ] && lzfse_has_lto; then
   arch_install_lzfse
 fi
-do_phase build && for step in reims qemu creator usbmuxd apfs; do
+if do_phase build && [ "$VSETUP_PREBUILT" = 1 ]; then
+  module="$VSETUP_SRC/modules/apfs-$(uname -r).ko"
+  if [ -f "$module" ]; then
+    [ "$(modinfo -F vermagic "$module" | cut -d' ' -f1)" = "$(uname -r)" ] || die "wrong vermagic: $module"
+    mkdir -p "$VSETUP_SRC/.build/linux-apfs-rw"
+    cp "$module" "$VSETUP_SRC/.build/linux-apfs-rw/apfs.ko"
+  else
+    log "No ready APFS module for $(uname -r); installing kernel build packages and building it."
+    sudo apt-get update
+    sudo apt-get install -y "${DEBIAN_KERNEL_BUILD_PKGS[@]}"
+    build_apfs "$VSETUP_SRC/.build/linux-apfs-rw-source"
+    mkdir -p "$VSETUP_SRC/.build/linux-apfs-rw"
+    cp "$VSETUP_SRC/.build/linux-apfs-rw-source/apfs.ko" "$VSETUP_SRC/.build/linux-apfs-rw/apfs.ko"
+  fi
+fi
+
+do_phase build && [ "$VSETUP_PREBUILT" = 0 ] && for step in reims qemu creator usbmuxd apfs; do
   # The C/Rust builds use the system clang/lld, never the Swift toolchain's copies.
   PATH=$(path_without_swiftly) "build_$step"
 done
@@ -350,6 +386,17 @@ if do_phase deps && [ -f "${XDG_CONFIG_HOME:-$HOME/.config}/hypr/hyprland.lua" ]
    [ ! -f "${XDG_CONFIG_HOME:-$HOME/.config}/hypr/vphone-linux.lua" ] &&
    confirm "Hyprland$(is_omarchy && echo ' (Omarchy)') found: add a window rule so the iPhone window floats phone-shaped?"; then
   echo y | "$VSETUP_SRC/tools/omarchy-window.sh" || warn "the window rule was not installed: run tools/omarchy-window.sh"
+fi
+
+if [ "$VSETUP_PREBUILT" = 1 ]; then
+  for binary in "$VSETUP_SRC/qemu/build/qemu-system-aarch64" \
+      "$VSETUP_SRC/linux-create/.build/out/out/Products/Release-linux-x86_64/vphone-cli"; do
+    deps=$(ldd "$binary" 2>&1) || die "cannot inspect runtime libraries for $binary: $deps"
+    [[ $deps != *"not found"* ]] || die "missing runtime libraries for $binary: $deps"
+  done
+  "$VSETUP_SRC/linux-create/vphone-cli" --help >/dev/null || die "prebuilt vphone-cli cannot run"
+  "$VSETUP_SRC/qemu/build/qemu-system-aarch64" --version >/dev/null || die "prebuilt QEMU cannot run"
+  "$VSETUP_SRC/bin/rcodesign" --version >/dev/null || die "prebuilt rcodesign cannot run"
 fi
 
 log "Setup complete: binaries under $VSETUP_SRC, ROMs under $VSETUP_RELEASE."

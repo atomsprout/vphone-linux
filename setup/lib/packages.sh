@@ -50,3 +50,24 @@ ARCH_PKGS=(git base-devel gcc clang lld binutils make cmake
   socat gdb perf usbip sshfs fuse3 7zip zip unzip curl gnupg
   libusb libplist libimobiledevice-glue libimobiledevice libusbmuxd libtatsu
   libarchive openssl libxml2-legacy libedit sqlite)
+
+# Ubuntu 26.04 runtime SONAME providers; apt pulls in their supporting libraries.
+DEBIAN_RUNTIME_PKGS=(
+  # Shell/Python pipeline, downloads, APFS mounts, USB/IP and SSH/SSHFS.
+  bash coreutils findutils grep sed gawk util-linux procps sudo kmod udev
+  python3 python3-pil curl ca-certificates rsync unzip zip zstd tar 7zip
+  openssh-client sshfs fuse3 socat lsof hwdata usbutils systemd
+  # QEMU backends and reims-vgpu's Vulkan/window loader.
+  libglib2.0-0t64 libpixman-1-0 liblzfse1 libslirp0 libssh-4 libzstd1
+  libnettle8t64 libgnutls30t64 libgtk-3-0t64 libsdl2-2.0-0 libbz2-1.0
+  libx11-6 libxss1 libxkbcommon0 libwayland-client0 libwayland-cursor0
+  libwayland-egl1 libxext6 libxrandr2 libxcursor1 libxi6 libxfixes3 libxtst6
+  libdecor-0-0 libdrm2 libvulkan1 mesa-vulkan-drivers
+  # vphone-cli, usbmuxd, rcodesign and bundled Swift/Foundation libraries.
+  libc6 libgcc-s1 libstdc++6 zlib1g liblzma5 libssl3t64 libcurl4t64
+  libusb-1.0-0 libplist-2.0-4 libimobiledevice-glue-1.0-0
+  libimobiledevice-1.0-6 libusbmuxd-2.0-7 libtatsu0 libarchive13t64
+  libxml2-16 libicu78 libedit2 libsqlite3-0 libuuid1 libncurses6 libtinfo6)
+
+# Installed only when a prebuilt module does not cover the user's kernel.
+DEBIAN_KERNEL_BUILD_PKGS=(gcc-13 cpio dwarves make bc flex bison libelf-dev libssl-dev git binutils)

@@ -163,6 +163,10 @@ if [ ! -x "$VC" ] && [ -x "$cli_products/Debug-linux-$cli_arch/vphone-cli" ]; th
   VC=$cli_products/Debug-linux-$cli_arch/vphone-cli
   warn "Release vphone-cli is not built. This invocation is using the existing Debug product: $VC"
 fi
+cli_sudo_env=()
+if [ "$VSETUP_PREBUILT" = 1 ]; then
+  cli_sudo_env=(env VPHONE_RCODESIGN="$VSETUP_SRC/bin/rcodesign")
+fi
 QEMU_RUN=$VSETUP_SRC/run-vphone.sh
 T=$VSETUP_SRC/tools
 ECID=$(cat "$VM/ecid" 2>/dev/null || true)
@@ -382,7 +386,7 @@ do_patch() {
       if [ "$DRY" = 1 ] || ! grep -q '^apfs ' /proc/modules; then
         dry sudo insmod "$VSETUP_SRC/.build/linux-apfs-rw/apfs.ko"
       fi
-      dry sudo "$VC" fw patch -l "$VSETUP_DEVICES" "$NAME" ;;
+      dry sudo "${cli_sudo_env[@]}" "$VC" fw patch -l "$VSETUP_DEVICES" "$NAME" ;;
     *)
       dry "$VC" fw patch -l "$VSETUP_DEVICES" "$NAME" ;;
   esac
@@ -500,7 +504,7 @@ do_cfw() {
   fi
   dry "$T/ssh-ramdisk.sh" "$GIGALOCKER_SH"
   dry timeout 1800 "$T/ssh-ramdisk.sh" '/usr/bin/mount_filesystems; /sbin/mount'
-  dry sudo "$VC" cfw install -l "$VSETUP_DEVICES" "$NAME" --work-parent "$cfw_work_parent" --keep-artifacts
+  dry sudo "${cli_sudo_env[@]}" "$VC" cfw install -l "$VSETUP_DEVICES" "$NAME" --work-parent "$cfw_work_parent" --keep-artifacts
   dry "$T/ssh-ramdisk.sh" 'sync; /sbin/umount /mnt2; /sbin/umount /mnt6; /sbin/umount /mnt1; sync'
   dry "$T/dfu-stop.sh" "$VM"     # the flip below edits Disk.img: no VM may have it open
   dry "$VC" cfw flip-snapshot "$VM/Disk.img"

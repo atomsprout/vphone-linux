@@ -36,6 +36,48 @@ out (building by hand, display scale, services, the pinned commits) is in [ADVAN
 > Already have a VM made with vphone-cli on a Mac? [CREATE-ON-MAC.md](CREATE-ON-MAC.md) replaces
 > step 4; everything else here is the same.
 
+## Prebuilt tools for WSL2
+
+A maintainer packs a clean, built Ubuntu 26.04 x86_64 checkout (tracked files must
+match HEAD). Install `patchelf`, `binutils` and `zstd` on the packing machine.
+To cover additional Microsoft kernels without booting them:
+
+```sh
+bash tools/build-apfs-modules.sh 6.6.87.2-microsoft-standard-WSL2
+bash setup/prebuilt.sh pack /path/to/output \
+  --module .build/modules/apfs-6.6.87.2-microsoft-standard-WSL2.ko
+```
+
+The local `.build/linux-apfs-rw/apfs.ko` is always included; each `--module` adds
+another kernel release (omit duplicates). Each kernel gets its own patched APFS
+source copy and kernel tree. `WSL_KERNEL_RELEASE=RELEASE tools/wsl-kernel-tree.sh`
+uses Microsoft's x86 config instead of the running kernel's config.
+
+On a fresh Ubuntu 26.04 x86_64 WSL2 distro:
+
+```sh
+sha256sum -c vphone-wsl-tools-x86_64.tar.zst.sha256
+tar --zstd -xf vphone-wsl-tools-x86_64.tar.zst
+cd vphone-wsl-tools
+./setup/setup.sh -y
+./setup/create-vm.sh --device iPhone17,3 --ios 27.0.1 --scale 2 --no-first-boot -y
+```
+
+`PREBUILT` selects runtime packages and skips source/toolchain builds. A matching
+APFS module makes this path compile nothing. If WSL updates to an uncovered
+kernel, setup explicitly installs kernel build packages and builds APFS instead.
+Release resources, ROMs, firmware, SSH ramdisk tools and the GPU driver are still
+fetched or extracted on the user's machine; none are distributed in this archive.
+Setup/create therefore still need network access. `--no-first-boot` skips the
+final iOS boot, but restore and GPU-driver extraction still run QEMU.
+The default SSH ramdisk bootstrap needs no compiler; explicitly enabling
+`VPHONE_SSHRD_BOOTSTRAP_BUILD=1` requires clang, ld64.lld and an iPhoneOS SDK.
+
+The pack includes the pinned vphone-cli tracked tree for resource lookup, any
+SwiftPM `*.resources` bundles, QEMU pc-bios/keymaps, and the Swift libraries
+reported by ldd. `ldd-packages.txt` records their Ubuntu library providers;
+`licenses/` and `PREBUILT` record license files and build provenance.
+
 ## 1. What you need
 
 | | Minimum | Recommended |

@@ -5,6 +5,7 @@
 # with the running config (/proc/config.gz) and builds it once, which leaves a tree with a
 # Module.symvers that `make -C <tree> M=...` can build modules against. Prints the tree's path.
 #
+#   WSL_KERNEL_RELEASE=6.6.87.2-microsoft-standard-WSL2 tools/wsl-kernel-tree.sh
 #   tools/wsl-kernel-tree.sh [DIR]      (default: .build/wsl-kernel-<release>)
 #
 # Re-runnable: a finished tree (it has Module.symvers) is reused. The first build takes
@@ -12,7 +13,8 @@
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
-REL=$(uname -r)                                  # 6.6.87.2-microsoft-standard-WSL2
+REL=${WSL_KERNEL_RELEASE:-$(uname -r)} # 6.6.87.2-microsoft-standard-WSL2
+[[ $REL =~ ^[0-9][a-zA-Z0-9._+-]*$ ]] || { echo "invalid kernel release: $REL" >&2; exit 1; }
 VER=${REL%%-*}                                   # 6.6.87.2
 DIR=${1:-$ROOT/.build/wsl-kernel-$REL}
 TAG=${WSL_KERNEL_TAG:-linux-msft-wsl-$VER}
@@ -34,7 +36,11 @@ if [ ! -f "$DIR/Makefile" ]; then
   git clone --depth 1 --branch "$TAG" https://github.com/microsoft/WSL2-Linux-Kernel.git "$DIR" >&2
 fi
 
-zcat /proc/config.gz > "$DIR/.config"
+if [ -n "${WSL_KERNEL_RELEASE:-}" ]; then
+  cp "$DIR/Microsoft/config-wsl" "$DIR/.config"
+else
+  zcat /proc/config.gz > "$DIR/.config"
+fi
 # Keep the config exactly as the running kernel's: options such as DEBUG_INFO_BTF_MODULES
 # change struct module and with it module_layout's CRC, and the kernel then refuses the module.
 # The release string must be exactly the running kernel's (vermagic): no "+" for a git tree.
@@ -45,7 +51,10 @@ echo "building the WSL kernel once for Module.symvers ($(nproc) jobs)" >&2
 make -C "$DIR" CC="$KCC" HOSTCC="$KCC" HOSTCFLAGS="-Wno-error=discarded-qualifiers" \
   -j"$(nproc)" LOCALVERSION= vmlinux modules >&2
 # The check that matters: module_layout's CRC must be the running kernel's (from any shipped module).
-ref=$(find "/lib/modules/$REL/kernel" -name '*.ko*' -print -quit 2>/dev/null)
+ref=
+if [ -d "/lib/modules/$REL/kernel" ]; then
+  ref=$(find "/lib/modules/$REL/kernel" -name '*.ko*' -print -quit 2>/dev/null)
+fi
 if [ -n "$ref" ]; then
   want=$(/sbin/modprobe --dump-modversions "$ref" 2>/dev/null | awk '$2=="module_layout"{print $1}')
   have=$(awk '$2=="module_layout"{print $1}' "$DIR/Module.symvers")
@@ -53,5 +62,5 @@ if [ -n "$ref" ]; then
     echo "module_layout CRC $have != running kernel's $want: modules built here will not load" >&2; exit 1; }
 fi
 [ "$(cat "$DIR/include/config/kernel.release")" = "$REL" ] || {
-  echo "built release $(cat "$DIR/include/config/kernel.release") != running $REL" >&2; exit 1; }
+  echo "built release $(cat "$DIR/include/config/kernel.release") != requested $REL" >&2; exit 1; }
 echo "$DIR"
