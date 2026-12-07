@@ -34,7 +34,8 @@ import pathlib, shutil, sys
 root = pathlib.Path(sys.argv[1])
 def forbidden(p):
     parts = p.relative_to(root).parts
-    return (any(x.lower() in {'devices', 'vms', 'firmware', 'runs', 'guest-resources', '.cache', '.git'} for x in parts)
+    return (any(x.lower() in {'devices', 'vms', 'firmware', 'runs', 'guest-resources', '.cache', '.git',
+                              'vphonesigntestfixtures', 'evidence', 'documents', 'screenshots'} for x in parts)
             or any(x.lower().startswith('appleparavirtgpumetal') for x in parts)
             or p.name.lower() in {'openavb.bin', 'opensep.bin', 'avpbooter.vresearch1.bin', 'avpsepbooter.vresearch1.bin'}
             or p.suffix.lower() in {'.ipsw', '.dmg', '.im4p', '.im4m', '.ko'})
