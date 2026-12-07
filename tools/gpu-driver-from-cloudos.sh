@@ -96,18 +96,24 @@ sleep 3
 
 echo "=== reading the driver from the System volume"
 TMP=$(mktemp -d "$PWD/.build/gpu-driver.XXXXXX")
-if 7z x "$VM/Disk.img" -o"$TMP" "$BUNDLE" -r -y >/dev/null 2>&1 &&
-   [ -f "$TMP/$BUNDLE/AppleParavirtGPUMetalIOGPUFamily" ]; then
+# `fw prepare` needs all three files; a partly read bundle is not usable.
+complete() {
+  [ -s "$1/AppleParavirtGPUMetalIOGPUFamily" ] && [ -s "$1/Info.plist" ] &&
+    [ -s "$1/_CodeSignature/CodeResources" ]
+}
+if 7z x "$VM/Disk.img" -o"$TMP" "$BUNDLE" -r -y >/dev/null 2>&1 && complete "$TMP/$BUNDLE"; then
   FOUND=$TMP/$BUNDLE
 else
   # 7-Zip 26.04 (Arch's 7zip) cannot open these containers ("Cannot open the file as [APFS]
   # archive"): read the System volume (volume 0) through linux-apfs-rw instead, as root.
-  echo "    7-Zip could not read the disk; mounting it read-only through linux-apfs-rw (sudo)"
+  echo "    7-Zip could not read the whole driver from the disk; mounting it read-only through linux-apfs-rw (sudo)"
   rm -rf "$TMP" && mkdir -p "$TMP"
   tools/apfs-copy-out.sh "$VM/Disk.img" 0 "${BUNDLE#Volume1/}" "$TMP"
   FOUND=$TMP/$(basename "$BUNDLE")
 fi
-[ -f "$FOUND/AppleParavirtGPUMetalIOGPUFamily" ] || { echo "driver not found in the restored disk" >&2; exit 1; }
+complete "$FOUND" || {
+  echo "the driver read from the restored disk is incomplete; files found: $(cd "$FOUND" 2>/dev/null && find . -type f | tr '\n' ' ')" >&2
+  echo "run again with KEEP=1 to keep the temporary VM, and report this output" >&2; exit 1; }
 mkdir -p "$OUT"
 mv "$FOUND" "$OUT/"
 rm -rf "$TMP"

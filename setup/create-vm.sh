@@ -317,11 +317,17 @@ do_firmware() {
 
 # The GPU driver's cryptex keys are not public (Apple answers 403 for the 23E5207q), so it
 # comes from a stock cloudOS restore. Look in the usual places; GPU_DRIVER_BUNDLE= wins.
+# A usable bundle has the three files `fw prepare` checks; an extraction that was interrupted
+# or only partly read leaves a folder without them.
+gpu_bundle_ok() {
+  [ -s "$1/AppleParavirtGPUMetalIOGPUFamily" ] && [ -s "$1/Info.plist" ] &&
+    [ -s "$1/_CodeSignature/CodeResources" ]
+}
 find_gpu_bundle() {
   local cand
   for cand in "${GPU_DRIVER_BUNDLE:-}" "$VSETUP_RELEASE/AppleParavirtGPUMetalIOGPUFamily.bundle" \
               "$CACHE/AppleParavirtGPUMetalIOGPUFamily.bundle"; do
-    [ -n "$cand" ] && [ -d "$cand" ] && { printf '%s\n' "$cand"; return 0; }
+    [ -n "$cand" ] && [ -d "$cand" ] && gpu_bundle_ok "$cand" && { printf '%s\n' "$cand"; return 0; }
   done
   return 1
 }
@@ -333,6 +339,12 @@ do_gpu_driver() {
   if find_gpu_bundle >/dev/null; then log "  GPU driver: $(find_gpu_bundle)"; return 0; fi
   [ "$DRY" = 1 ] || [ -s "$CLOUDOS_LOCAL" ] ||
     die "the cloudOS IPSW is missing ($CLOUDOS_LOCAL); pass CLOUDOS_IPSW_URL= or GPU_DRIVER_BUNDLE="
+  # An incomplete bundle from an earlier run would stop the extraction: keep it aside.
+  local old=$VSETUP_RELEASE/AppleParavirtGPUMetalIOGPUFamily.bundle
+  if [ -e "$old" ]; then
+    log "  the GPU driver at $old is incomplete (kept as $old.incomplete-$$); extracting it again"
+    dry mv -- "$old" "$old.incomplete-$$"
+  fi
   log "  Extracting the GPU driver from a stock cloudOS restore (once; about 20-30 minutes)"
   usb_helpers
   dry env VC="$VC" "$T/gpu-driver-from-cloudos.sh" "$CLOUDOS_LOCAL" "$VSETUP_RELEASE"
@@ -500,6 +512,12 @@ step sanity   do_sanity
 step bundle   do_bundle
 bind_vm_ecid
 step firmware do_firmware
+# The driver is shared by every VM and can be missing or incomplete although this VM recorded
+# the step (an interrupted extraction, a deleted release folder): then extract it again.
+if done_step gpu-driver && ! done_step prepare && ! find_gpu_bundle >/dev/null; then
+  log "  the GPU driver is missing or incomplete: running the gpu-driver step again"
+  [ "$DRY" = 1 ] || { grep -vx gpu-driver "$STATE" > "$STATE.new" || true; mv "$STATE.new" "$STATE"; }
+fi
 step gpu-driver do_gpu_driver
 step prepare  do_prepare
 # A failed patch leaves the tree part patched: prepare runs again before the next patch.
