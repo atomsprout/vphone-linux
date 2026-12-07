@@ -434,7 +434,7 @@ restore_once() {
   dry "$VC" recovery-probe --ecid "$ECID" --timeout 180 || { "$T/dfu-diagnose.sh" "$VM/.runs-dfu"; return 1; }
   # restore-wait.sh: the tool can wait forever for the device to come back after a finished
   # restore (issue #19); the log is $VM/.runs-dfu/restore.log.
-  dry env VPHONE_RESTORE_TIMEOUT_SCALE=10 SHOW=1 "$T/restore-wait.sh" "$VM/.runs-dfu/restore.log" \
+  dry env VPHONE_RESTORE_TIMEOUT_SCALE=10 SHOW=1 SERIAL="$VM/.runs-dfu/serial.log" "$T/restore-wait.sh" "$VM/.runs-dfu/restore.log" \
     "$VC" restore -l "$VSETUP_DEVICES" "$NAME" --ecid "$ECID" -v || return 1
   dry "$T/dfu-stop.sh" "$VM"     # this VM's QEMU only, matched by its Disk.img
 }

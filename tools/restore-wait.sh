@@ -7,7 +7,11 @@
 # USB/IP link dropping), and the tool then waits forever although the disk is written (issue #19).
 # So once the device has said the restore finished, the tool gets RESTORE_EXIT_GRACE seconds
 # (default 120) to exit by itself; then it is stopped and the restore counts as done.
-# Exit status: the tool's own when it exits; 0 when it was stopped after a finished restore.
+# The other way round, the device can give up and reboot (it waits two minutes for a USB host)
+# while the tool keeps waiting for it. With SERIAL set to the guest's serial log, a failure the
+# device reports there stops the tool as well.
+# Exit status: the tool's own when it exits; 0 when it was stopped after a finished restore; 1
+# when the device reported a failure.
 set -uo pipefail
 LOG=$1; shift
 GRACE=${RESTORE_EXIT_GRACE:-120}
@@ -22,6 +26,13 @@ if [ "${SHOW:-0}" = 1 ]; then
   tailer=$!
 fi
 finished_at=
+stop_tool() {
+  kill -- -"$pid" 2>/dev/null
+  for _ in 1 2 3 4 5 6 7 8 9 10; do kill -0 "$pid" 2>/dev/null || break; sleep 1; done
+  kill -9 -- -"$pid" 2>/dev/null
+  wait "$pid" 2>/dev/null
+  [ -n "$tailer" ] && kill "$tailer" 2>/dev/null
+}
 while kill -0 "$pid" 2>/dev/null; do
   if [ -z "$finished_at" ] && grep -q -i -E 'status: restore finished|restore finished' "$LOG"; then
     finished_at=$SECONDS
@@ -30,12 +41,15 @@ while kill -0 "$pid" 2>/dev/null; do
   if [ -n "$finished_at" ] && [ $((SECONDS - finished_at)) -ge "$GRACE" ]; then
     echo "restore-wait: the tool is still waiting for the device to come back; stopping it" \
          "(the restore itself finished)" >&2
-    kill -- -"$pid" 2>/dev/null
-    for _ in 1 2 3 4 5 6 7 8 9 10; do kill -0 "$pid" 2>/dev/null || break; sleep 1; done
-    kill -9 -- -"$pid" 2>/dev/null
-    wait "$pid" 2>/dev/null
-    [ -n "$tailer" ] && kill "$tailer" 2>/dev/null
+    stop_tool
     exit 0
+  fi
+  if [ -z "$finished_at" ] && [ -n "${SERIAL:-}" ] && grep -aqsE '^restore-outcome = .*failure' "$SERIAL"; then
+    sleep 20   # let the tool report it by itself
+    kill -0 "$pid" 2>/dev/null || break
+    echo "restore-wait: the device gave up the restore (see $SERIAL); stopping the tool" >&2
+    stop_tool
+    exit 1
   fi
   sleep 5
 done
