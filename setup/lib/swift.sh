@@ -93,7 +93,7 @@ ensure_swift() {
     local arch
     arch=$(uname -m)
     tmp=$(mktemp -d)
-    if ! curl -fsSL -o "$tmp/swiftly.tar.gz" "https://download.swift.org/swiftly/linux/swiftly-$arch.tar.gz" ||
+    if ! curl -fsSL --connect-timeout 20 --retry 8 --retry-all-errors -o "$tmp/swiftly.tar.gz" "https://download.swift.org/swiftly/linux/swiftly-$arch.tar.gz" ||
        ! tar -xzf "$tmp/swiftly.tar.gz" -C "$tmp"; then
       rm -rf -- "$tmp"
       return 1

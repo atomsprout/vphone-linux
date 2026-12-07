@@ -54,7 +54,7 @@ fi
 mkdir -p "$(dirname "$CACHE")"
 if [ ! -f "$CACHE" ]; then
   echo "=== downloading ssh.tar.gz (SSHRD_Script's sshtars)"
-  curl -sSfL -o "$CACHE.part" "$URL"
+  curl -sSfL --connect-timeout 20 --retry 8 --retry-all-errors -o "$CACHE.part" "$URL"
   mv "$CACHE.part" "$CACHE"
 fi
 sha256sum "$CACHE" | grep -q "^$SHA256" || { echo "$CACHE: unexpected SHA-256" >&2; exit 1; }
