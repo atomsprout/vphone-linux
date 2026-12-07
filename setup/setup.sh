@@ -100,8 +100,10 @@ pkg_feeds() {
       # Ubuntu's /usr/bin/usbip only runs linux-tools for the running kernel, which is never
       # installed on WSL or a custom kernel: link the newest one instead.
       usbip version >/dev/null 2>&1 || {
-        local u; u=$(find /usr/lib/linux-tools -name usbip 2>/dev/null | sort -V | tail -1 || true)
+        local u; u=$(find -L /usr/lib/linux-tools /usr/lib/linux-tools-* -name usbip -type f 2>/dev/null | sort -V | tail -1 || true)
         if [ -n "$u" ]; then sudo ln -sf "$u" /usr/local/bin/usbip; fi
+        hash -r
+        usbip version >/dev/null 2>&1 || die "no working usbip for this kernel: the restore attaches the phone with it. Install linux-tools-generic and run this again."
       } ;;
     arch)
       # No -y here: syncing the database without upgrading is a partial upgrade, which Arch
