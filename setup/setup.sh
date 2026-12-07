@@ -152,7 +152,7 @@ do_phase deps && {
   if ! have cargo && [ -r "$HOME/.cargo/env" ]; then . "$HOME/.cargo/env"; fi
   if ! have cargo; then
     log " Installing rustup"
-    curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain stable
+    curl --proto '=https' --tlsv1.2 -sSf --connect-timeout 20 --retry 8 --retry-all-errors https://sh.rustup.rs | sh -s -- -y --default-toolchain stable
     # shellcheck disable=SC1091  # rustup's env file, outside this checkout
     . "$HOME/.cargo/env"
   fi
@@ -332,8 +332,10 @@ do_phase release && {
   zip="$VSETUP_RELEASE/VPhone-$VPHONE_CLI_PUBLIC.zip"
   target="$rel/VPhone.bundle"
   if ! release_bundle_check "$target" >/dev/null 2>&1; then
-    [ -f "$zip" ] || curl -L --retry 3 -o "$zip" \
+    [ -f "$zip" ] || curl -fL --connect-timeout 20 --retry 8 --retry-all-errors -o "$zip.part" \
       "https://github.com/Lakr233/vphone-cli/releases/download/$VPHONE_CLI_PUBLIC/VPhone-$VPHONE_CLI_PUBLIC.zip"
+    # An interrupted download must not be taken for the whole file.
+    [ -f "$zip" ] || mv "$zip.part" "$zip"
     stage=$(mktemp -d "$rel/.VPhone.bundle.stage.XXXXXXXX")
     unzip -q -n "$zip" -d "$stage" || die "could not extract $zip to $stage"
 
