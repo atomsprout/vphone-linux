@@ -5,6 +5,7 @@
 #   ./create-vm.sh --device "iPhone17,3" --ios 26.6.2
 #   ./create-vm.sh --list                          # devices + tested pairings
 #   ./create-vm.sh --trim ...                      # also turn off ~137 background daemons (see below)
+#   ./create-vm.sh --no-first-boot ...             # stop before the first boot (finish it elsewhere)
 #   ./create-vm.sh --dry-run --device ... --ios ... # print the pipeline, run nothing
 #
 # The pipeline is vphone-cli's Linux firmware flow (docs/SETUP.md §5) with one
@@ -23,7 +24,7 @@ VPHONE_SHUTDOWN_TIMEOUT=${VPHONE_SHUTDOWN_TIMEOUT:-600}
 VPHONE_MIGRATION_TIMEOUT=${VPHONE_MIGRATION_TIMEOUT:-0}
 
 DEVICE=${DEVICE:-} IOS=${IOS:-} CLOUDOS_PICK=${CLOUDOS_PICK:-}
-SCALE=${SCALE:-1} NAME=${NAME:-} DRY=0 LIST=0 CID=${CID:-3} TRIM=${TRIM:-0}
+SCALE=${SCALE:-1} NAME=${NAME:-} DRY=0 LIST=0 CID=${CID:-3} TRIM=${TRIM:-0} FIRST_BOOT=${FIRST_BOOT:-1}
 while [ $# -gt 0 ]; do
   case $1 in
     --device)  DEVICE=$2; shift ;;
@@ -34,6 +35,7 @@ while [ $# -gt 0 ]; do
     --cid)     CID=$2; shift ;;     # the VM's vsock CID (default 3; another VM may hold it)
     --dry-run) DRY=1 ;;
     --trim)    TRIM=1 ;;            # vphoned's trimmed service profile (tools/service-profile.py)
+    --no-first-boot) FIRST_BOOT=0 ;;  # leave the `booted` step to another host (vphone-windows)
     --list)    LIST=1 ;;
     -y)        export VSETUP_ASSUME_YES=1 ;;
     *) die "unknown option: $1" ;;
@@ -681,6 +683,10 @@ print(int(result["restart_required"]))
     log "  trimmed: this first boot is busy for about 10 minutes while widgets settle"
   fi
 }
+if [ "$FIRST_BOOT" = 0 ]; then
+  log "VM '$NAME' is built: $VM. Its first boot was left out (--no-first-boot)."
+  exit 0
+fi
 step booted do_first_boot
 
 if [ "$DRY" = 1 ]; then
